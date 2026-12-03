@@ -3,6 +3,7 @@ const concat = require('concat-stream')
 const fs = require('fs')
 const tar = require('..')
 const fixtures = require('./fixtures')
+const headers = require('../headers')
 
 test('one-file', function (t) {
   t.plan(3)
@@ -910,6 +911,40 @@ test('many entries in a single write with a sync callback', function (t) {
     })
 
     extract.end(data)
+  }))
+})
+
+test('empty pax header does not shift the framing of later entries', function (t) {
+  t.plan(1)
+
+  const hidden = Buffer.concat([Buffer.alloc(88), headers.encode({ name: 'hidden', size: 0, mode: 0o644, uid: 0, gid: 0, mtime: new Date(0) }), Buffer.alloc(424)])
+  const pack = tar.pack()
+
+  pack.entry({ name: 'a' }, Buffer.alloc(600, 'a'))
+  pack.entry({ name: 'b' }, hidden)
+  pack.entry({ name: 'z' }, 'hello')
+  pack.finalize()
+
+  pack.pipe(concat(function (data) {
+    const pax = headers.encode({ name: 'PaxHeader', type: 'pax-header', size: 0, mode: 0o644, uid: 0, gid: 0, mtime: new Date(0) })
+    const extract = tar.extract()
+    const names = []
+
+    extract.on('entry', function (header, stream, cb) {
+      names.push(header.name)
+      stream.on('end', cb)
+      stream.resume()
+    })
+
+    extract.on('finish', function () {
+      t.alike(names, ['a', 'b', 'z'])
+    })
+
+    extract.on('error', function (err) {
+      t.fail(err.message + ' after ' + names.join(', '))
+    })
+
+    extract.end(Buffer.concat([pax, data]))
   }))
 })
 
