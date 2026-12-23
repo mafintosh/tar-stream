@@ -168,6 +168,7 @@ class Extract extends Writable {
           this._continueWrite(new Error('Header exceeds max size'))
           return false
         }
+        if (this._missing === 0) return this._consumeLongHeader()
         return true
     }
 
