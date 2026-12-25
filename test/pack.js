@@ -380,3 +380,48 @@ test('mtime outside the 32-bit range', function (t) {
     extract.end(data)
   }))
 })
+
+test('utf-8 linkname uses pax header', function (t) {
+  t.plan(2)
+
+  const pack = tar.pack()
+
+  pack.entry({ name: 'sym-utf8', type: 'symlink', linkname: 'høstål/文件.txt' })
+  pack.entry({ name: 'sym-emoji', type: 'symlink', linkname: '😀.txt' })
+  pack.entry({ name: 'hard-utf8', type: 'link', linkname: 'café.txt' })
+  pack.entry({ name: 'sym-stream', type: 'symlink' }).end('høst.txt')
+  pack.entry({ name: 'sym-ascii', type: 'symlink', linkname: 'target.txt' })
+  pack.entry({ name: 'sym-ascii-100', type: 'symlink', linkname: 'a'.repeat(100) })
+  pack.finalize()
+
+  pack.pipe(concat(function (data) {
+    for (const filenameEncoding of ['utf-8', 'latin1']) {
+      const extract = tar.extract({ filenameEncoding })
+      const actual = []
+
+      extract.on('entry', function (header, stream, next) {
+        actual.push({
+          name: header.name,
+          type: header.type,
+          linkname: header.linkname,
+          pax: header.pax
+        })
+        stream.resume()
+        next()
+      })
+
+      extract.on('finish', function () {
+        t.alike(actual, [
+          { name: 'sym-utf8', type: 'symlink', linkname: 'høstål/文件.txt', pax: { path: 'sym-utf8', linkpath: 'høstål/文件.txt' } },
+          { name: 'sym-emoji', type: 'symlink', linkname: '😀.txt', pax: { path: 'sym-emoji', linkpath: '😀.txt' } },
+          { name: 'hard-utf8', type: 'link', linkname: 'café.txt', pax: { path: 'hard-utf8', linkpath: 'café.txt' } },
+          { name: 'sym-stream', type: 'symlink', linkname: 'høst.txt', pax: { path: 'sym-stream', linkpath: 'høst.txt' } },
+          { name: 'sym-ascii', type: 'symlink', linkname: 'target.txt', pax: null },
+          { name: 'sym-ascii-100', type: 'symlink', linkname: 'a'.repeat(100), pax: null }
+        ], 'extracts with filenameEncoding ' + filenameEncoding)
+      })
+
+      extract.end(data)
+    }
+  }))
+})

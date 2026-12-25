@@ -54,6 +54,7 @@ exports.encode = function encode (opts) {
   let prefix = ''
 
   if (b4a.byteLength(name) !== name.length) return null // utf-8
+  if (opts.linkname && b4a.byteLength(opts.linkname) !== opts.linkname.length) return null // utf-8
 
   while (b4a.byteLength(name) > 100) {
     const i = name.indexOf('/')
