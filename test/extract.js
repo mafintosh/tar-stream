@@ -2,6 +2,7 @@ const test = require('brittle')
 const concat = require('concat-stream')
 const fs = require('fs')
 const tar = require('..')
+const headers = require('../headers')
 const fixtures = require('./fixtures')
 
 test('one-file', function (t) {
@@ -533,6 +534,47 @@ test('gnu long path', function (t) {
   })
 
   extract.end(fs.readFileSync(fixtures.GNU_LONG_PATH))
+})
+
+test('gnu long path and link path without the magic', function (t) { // written like this by e.g. R
+  t.plan(3)
+
+  const longName = 'a/'.repeat(60) + 'file.txt'
+  const longLink = 'b/'.repeat(60) + 'file.txt'
+  const extract = tar.extract()
+
+  extract.on('error', function (err) {
+    t.fail(err.message)
+  })
+
+  extract.on('entry', function (header, stream, cb) {
+    t.is(header.name, longName)
+    t.is(header.linkname, longLink)
+    stream.resume()
+    cb()
+  })
+
+  extract.on('finish', function () {
+    t.pass()
+  })
+
+  extract.write(longHeader('L', longName))
+  extract.write(longHeader('K', longLink))
+  extract.end(encode({ name: 'short', linkname: 'short', type: 'symlink', size: 0 }))
+
+  function longHeader (typeflag, value) {
+    const header = encode({ name: 'ExtendedName', type: 'file', size: value.length + 1 })
+    header.write(typeflag, 156)
+    header.fill(0, 257, 265) // magic and version
+    header.fill(' ', 148, 156)
+    const sum = header.reduce((total, byte) => total + byte, 0)
+    header.write(sum.toString(8).padStart(6, '0') + '\0 ', 148)
+    return Buffer.concat([header, Buffer.from(value.padEnd(512, '\0'))])
+  }
+
+  function encode (opts) {
+    return Buffer.from(headers.encode({ mode: 0o644, uid: 0, gid: 0, mtime: new Date(0), ...opts }))
+  }
 })
 
 test('base 256 uid and gid', function (t) {
