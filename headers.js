@@ -120,6 +120,8 @@ exports.decode = function decode (buf, filenameEncoding, allowUnknownFormat) {
   } else if (isGNU(buf)) {
     // 'gnu'/'oldgnu' format. Similar to ustar, but has support for incremental and
     // multi-volume tarballs.
+  } else if (isGNULongName(typeflag)) {
+    // some writers, e.g. R, leave the magic out of these gnu headers.
   } else {
     if (!allowUnknownFormat) {
       throw new Error('Invalid tar header: unknown format.')
@@ -154,6 +156,11 @@ function isUSTAR (buf) {
 function isGNU (buf) {
   return b4a.equals(GNU_MAGIC, buf.subarray(MAGIC_OFFSET, MAGIC_OFFSET + 6)) &&
     b4a.equals(GNU_VER, buf.subarray(VERSION_OFFSET, VERSION_OFFSET + 2))
+}
+
+function isGNULongName (typeflag) {
+  const type = toType(typeflag)
+  return type === 'gnu-long-path' || type === 'gnu-long-link-path'
 }
 
 function clamp (index, len, defaultValue) {
