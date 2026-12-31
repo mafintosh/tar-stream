@@ -113,6 +113,9 @@ exports.decode = function decode (buf, filenameEncoding, allowUnknownFormat) {
   // valid checksum
   if (c !== decodeOct(buf, 148, 8)) throw new Error('Invalid tar header. Maybe the tar is corrupted or it needs to be gunzipped?')
 
+  // base-256 with a first byte other than 0x80 or 0xff. null would pass the size checks as 0.
+  if (size === null) throw new Error('Invalid tar header: invalid size')
+
   if (isUSTAR(buf)) {
     // ustar (posix) format.
     // prepend prefix, if present.
