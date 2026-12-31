@@ -2,6 +2,7 @@ const test = require('brittle')
 const concat = require('concat-stream')
 const fs = require('fs')
 const tar = require('..')
+const headers = require('../headers')
 const fixtures = require('./fixtures')
 
 test('one-file', function (t) {
@@ -922,3 +923,27 @@ function clamp (index, len, defaultValue) {
   if (index >= 0) return index
   return 0
 }
+
+test('invalid base-256 size errors instead of stalling', function (t) {
+  t.plan(1)
+
+  const header = headers.encode({
+    name: 'a',
+    size: 0,
+    type: 'file',
+    mode: 0o644,
+    uid: 0,
+    gid: 0,
+    mtime: new Date(0)
+  })
+  header[124] = 0x81
+
+  // recompute the checksum for the patched size field
+  header.fill(32, 148, 156)
+  const sum = header.reduce((a, b) => a + b, 0)
+  header.write(sum.toString(8).padStart(6, '0') + '\0 ', 148)
+
+  const extract = tar.extract()
+  extract.on('error', (err) => t.is(err.message, 'Invalid tar header: invalid size'))
+  extract.end(header)
+})
